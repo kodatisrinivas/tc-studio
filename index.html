@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Timecode & TC Calc</title>
+  <style>
+    :root {
+      --bg: #0c1018;
+      --panel: #151c29;
+      --card: #1b2434;
+      --text: #eef3ff;
+      --muted: #98a6c2;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --border: #2a3750;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 14px; display: flex; justify-content: center; }
+    .app { width: 100%; max-width: 600px; display: grid; gap: 12px; }
+    header {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      padding: 12px 16px; display: flex; justify-content: space-between; align-items: center;
+    }
+    h1 { margin: 0; font-size: 19px; }
+    .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
+    input {
+      width: 100%; padding: 10px 12px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--card); color: var(--text);
+      font-size: 16px; font-family: ui-monospace, monospace;
+    }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    button {
+      border: 0; border-radius: 10px; padding: 10px 14px; font-weight: 700; cursor: pointer;
+      background: var(--accent); color: #06101c; font-size: 14px; flex: 1;
+    }
+    button.sec { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+    button.warn { background: var(--warn); color: #161005; }
+    button.danger { background: var(--danger); color: #fff; }
+
+    /* Multi-FPS Results Grid */
+    .fps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .fps-box {
+      background: #070a10;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      text-align: center;
+    }
+    .fps-badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .b-25 { background: #2563eb; color: #fff; }
+    .b-24 { background: #7c3aed; color: #fff; }
+    .b-29 { background: #059669; color: #fff; }
+    
+    .tc-display { font-size: 15px; font-weight: 700; color: var(--ok); font-family: ui-monospace, monospace; }
+    .frames-sub { font-size: 11px; color: var(--muted); margin-top: 2px; font-family: ui-monospace, monospace; }
+
+    .seg-list { display: grid; gap: 8px; margin-top: 10px; }
+    .seg-item {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px;
+      font-family: ui-monospace, monospace; font-size: 13px;
+    }
+    .seg-item span { font-family: system-ui, sans-serif; color: var(--muted); font-size: 12px; }
+    .del-btn { flex: 0; padding: 4px 10px; font-size: 12px; background: var(--danger); color: #fff; border-radius: 6px; }
+    .msg { font-size: 12px; color: #fde68a; min-height: 16px; margin-top: 6px; text-align: center; }
+
+    .fps-select {
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      padding: 5px 8px; border-radius: 8px; font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>Timecode & TC Calc</h1>
+        <div class="sub">Broadcast & Editing • Multi-FPS Display</div>
+      </div>
+      <div class="sub">24 / 25 / 29.97 fps</div>
+    </header>
+
+    <div class="card">
+      <div class="row">
+        <div>
+          <label>Timecode A (HH:MM:SS:FF)</label>
+          <input id="tcA" value="00:12:30:10" placeholder="00:00:00:00" />
+        </div>
+        <div>
+          <label>Timecode B (HH:MM:SS:FF)</label>
+          <input id="tcB" value="00:04:45:18" placeholder="00:00:00:00" />
+        </div>
+      </div>
+      <div class="btns">
+        <button onclick="calc('add')">+ Add</button>
+        <button class="warn" onclick="calc('sub')">− Subtract</button>
+        <button class="sec" onclick="swapTC()">Swap</button>
+      </div>
+
+      <!-- Multi-FPS Separated Results -->
+      <div class="fps-grid">
+        <div class="fps-box">
+          <div class="fps-badge b-25">25 fps (PAL)</div>
+          <div class="tc-display" id="res25">00:00:00:00</div>
+          <div class="frames-sub" id="fr25">0 frames</div>
+        </div>
+        <div class="fps-box">
+          <div class="fps-badge b-24">24 fps (Film)</div>
+          <div class="tc-display" id="res24">00:00:00:00</div>
+          <div class="frames-sub" id="fr24">0 frames</div>
+        </div>
+        <div class="fps-box">
+          <div class="fps-badge b-29">29.97/30 fps</div>
+          <div class="tc-display" id="res29">00:00:00:00</div>
+          <div class="frames-sub" id="fr29">0 frames</div>
+        </div>
+      </div>
+      <div class="msg" id="msg"></div>
+    </div>
+
+    <!-- Segment Run-Time List -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h1 style="font-size:15px;">Segment Run-Time List</h1>
+        <div style="font-size:11px; text-align:right;">
+          <div id="tot25" style="color:#38bdf8;">Total (25fps): 00:00:00:00</div>
+          <div id="tot24" style="color:#c084fc;">Total (24fps): 00:00:00:00</div>
+          <div id="tot29" style="color:#34d399;">Total (29fps): 00:00:00:00</div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <input id="segName" placeholder="Label (e.g. Segment 1)" style="font-family:system-ui,sans-serif;" />
+        <div style="display:flex; gap:6px;">
+          <input id="segTC" placeholder="00:10:00:00" style="flex:1;" />
+          <select id="segFps" class="fps-select">
+            <option value="25">@25</option>
+            <option value="24">@24</option>
+            <option value="30">@30</option>
+          </select>
+        </div>
+      </div>
+      <div class="btns">
+        <button onclick="addSegment()">+ Add Segment</button>
+        <button class="danger" onclick="clearSegments()" style="flex:0.4;">Clear All</button>
+      </div>
+      <div class="seg-list" id="segList"></div>
+    </div>
+  </div>
+
+  <script>
+    let segments = JSON.parse(localStorage.getItem("tc_segments_multi") || "[]");
+
+    function parseTC(str, fps) {
+      const clean = (str || "0").trim().replace(/[^0-9:]/g, "");
+      const parts = clean.split(":").map(Number);
+      while (parts.length < 4) parts.unshift(0);
+      const [h, m, s, f] = parts.slice(-4);
+      if ([h, m, s, f].some(isNaN)) return null;
+      return ((h * 3600 + m * 60 + s) * fps) + f;
+    }
+
+    function formatTC(totalFrames, fps) {
+      const neg = totalFrames < 0;
+      let f = Math.abs(Math.round(totalFrames));
+      const frames = f % fps;
+      let sec = Math.floor(f / fps);
+      const s = sec % 60;
+      let min = Math.floor(sec / 60);
+      const m = min % 60;
+      const h = Math.floor(min / 60);
+      const pad = n => String(n).padStart(2, "0");
+      return `${neg ? "-" : ""}${pad(h)}:${pad(m)}:${pad(s)}:${pad(frames)}`;
+    }
+
+    function calc(op) {
+      const tcAVal = document.getElementById("tcA").value;
+      const tcBVal = document.getElementById("tcB").value;
+      const msg = document.getElementById("msg");
+
+      // 25 fps calculation
+      const a25 = parseTC(tcAVal, 25);
+      const b25 = parseTC(tcBVal, 25);
+      
+      // 24 fps calculation
+      const a24 = parseTC(tcAVal, 24);
+      const b24 = parseTC(tcBVal, 24);
+
+      // 30 fps calculation
+      const a29 = parseTC(tcAVal, 30);
+      const b29 = parseTC(tcBVal, 30);
+
+      if (a25 === null || b25 === null) {
+        msg.textContent = "Please enter valid timecodes (HH:MM:SS:FF)";
+        return;
+      }
+      msg.textContent = "";
+
+      const out25 = op === "add" ? a25 + b25 : a25 - b25;
+      const out24 = op === "add" ? a24 + b24 : a24 - b24;
+      const out29 = op === "add" ? a29 + b29 : a29 - b29;
+
+      document.getElementById("res25").textContent = formatTC(out25, 25);
+      document.getElementById("fr25").textContent = `${out25} frames`;
+
+      document.getElementById("res24").textContent = formatTC(out24, 24);
+      document.getElementById("fr24").textContent = `${out24} frames`;
+
+      document.getElementById("res29").textContent = formatTC(out29, 30);
+      document.getElementById("fr29").textContent = `${out29} frames`;
+    }
+
+    function swapTC() {
+      const a = document.getElementById("tcA");
+      const b = document.getElementById("tcB");
+      [a.value, b.value] = [b.value, a.value];
+      calc("add");
+    }
+
+    function addSegment() {
+      const tcVal = document.getElementById("segTC").value.trim();
+      const sFps = Number(document.getElementById("segFps").value);
+      const frames = parseTC(tcVal, sFps);
+      if (frames === null || !tcVal) {
+        document.getElementById("msg").textContent = "Enter valid segment timecode (HH:MM:SS:FF)";
+        return;
+      }
+      const name = document.getElementById("segName").value.trim() || `Segment ${segments.length + 1}`;
+      segments.push({ name, tc: formatTC(frames, sFps), fps: sFps, frames });
+      localStorage.setItem("tc_segments_multi", JSON.stringify(segments));
+      document.getElementById("segName").value = "";
+      document.getElementById("segTC").value = "";
+      document.getElementById("msg").textContent = "";
+      renderSegments();
+    }
+
+    function removeSegment(i) {
+      segments.splice(i, 1);
+      localStorage.setItem("tc_segments_multi", JSON.stringify(segments));
+      renderSegments();
+    }
+
+    function clearSegments() {
+      segments = [];
+      localStorage.setItem("tc_segments_multi", JSON.stringify(segments));
+      renderSegments();
+    }
+
+    function renderSegments() {
+      const list = document.getElementById("segList");
+      list.innerHTML = "";
+      let totFrames25 = 0;
+      let totFrames24 = 0;
+      let totFrames29 = 0;
+
+      segments.forEach((seg, i) => {
+        // Base duration on the segment's native frame count
+        const nativeSec = seg.frames / seg.fps;
+        totFrames25 += Math.round(nativeSec * 25);
+        totFrames24 += Math.round(nativeSec * 24);
+        totFrames29 += Math.round(nativeSec * 30);
+
+        const div = document.createElement("div");
+        div.className = "seg-item";
+        div.innerHTML = `
+          <div>
+            <span>${seg.name} (${seg.fps}fps)</span><br/>
+            ${seg.tc}
+          </div>
+          <button class="del-btn" onclick="removeSegment(${i})">✕</button>
+        `;
+        list.appendChild(div);
+      });
+
+      document.getElementById("tot25").textContent = `Total (25fps): ${formatTC(totFrames25, 25)}`;
+      document.getElementById("tot24").textContent = `Total (24fps): ${formatTC(totFrames24, 24)}`;
+      document.getElementById("tot29").textContent = `Total (29fps): ${formatTC(totFrames29, 30)}`;
+    }
+
+    calc("add");
+    renderSegments();
+  </script>
+</body>
+</html>
